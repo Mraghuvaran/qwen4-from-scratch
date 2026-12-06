@@ -1,0 +1,15 @@
+{
+ "dtype": "float32",
+ "layout": "orig",
+ "expert_mode": "fused",
+ "fuse_inproj": false,
+ "rope": "precomp",
+ "attn_impl": "vec",
+ "kv_impl": "prealloc",
+ "norm_impl": "inplace",
+ "threads": 1,
+ "big_split": 4,
+ "repeats": 2,
+ "warmup_tokens": 4,
+ "seq_len": 16
+}

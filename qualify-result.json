@@ -1,0 +1,28 @@
+{
+ "median_tok_s_real_dims": {
+  "baseline": 2.057007619356095,
+  "best": 27.238238299647605
+ },
+ "speedup_real_dims": 13.241680800469759,
+ "hash_equal": true,
+ "argmax8_equal": true,
+ "longctx512": {
+  "ms_per_token_median": 16.702249999980268,
+  "tok_s": 59.8721729109061,
+  "ms_per_token_min": 12.84269999996468,
+  "n_samples": 508,
+  "hash": "1c97d611d5eee47f",
+  "argmax_first8": [
+   5888,
+   948,
+   5612,
+   5879,
+   6123,
+   7538,
+   7378,
+   846
+  ],
+  "gen_s": 1.0121393999997963,
+  "finite": true
+ }
+}

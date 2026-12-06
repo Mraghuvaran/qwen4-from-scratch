@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8"><title>Qwen4 from-scratch WGSL matvec bench (Radeon 890M)</title>
+<h1>From-scratch WGSL matvec — iGPU path</h1><pre id="results">idle (append ?bench=1 to run)</pre>
+<script>
+// Hand-written WGSL: one thread computes ROWS output rows of y = W @ x.
+// W is row-major [OUT, IN] f32 storage buffers. No ML framework involved.
+function shader(wg, rows) { return `
+@group(0) @binding(0) var<storage, read> W: array<f32>;
+@group(0) @binding(1) var<storage, read> X: array<f32>;
+@group(0) @binding(2) var<storage, read_write> Y: array<f32>;
+struct P { outDim: u32, inDim: u32, rows: u32, pad: u32 };
+@group(0) @binding(3) var<uniform> P_: P;
+@compute @workgroup_size(${wg})
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let base = gid.x * P_.rows;
+  for (var r = 0u; r < P_.rows; r++) {
+    let row = base + r;
+    if (row >= P_.outDim) { return; }
+    var acc = 0.0f;
+    let off = row * P_.inDim;
+    for (var i = 0u; i < P_.inDim; i++) { acc += W[off + i] * X[i]; }
+    Y[row] = acc;
+  }
+}`;}
+async function benchOne(device, OUT, IN, wg, rows, iters) {
+  const W = new Float32Array(OUT * IN); for (let i = 0; i < W.length; i++) W[i] = Math.sin(i * 0.001) * 0.01;
+  const X = new Float32Array(IN); for (let i = 0; i < IN; i++) X[i] = 0.5;
+  const mk = (size, data, usage) => { const b = device.createBuffer({ size, usage }); if (data) device.queue.writeBuffer(b, 0, data); return b; };
+  const SU = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  const bW = mk(W.byteLength, W, SU), bX = mk(X.byteLength, X, SU), bY = mk(OUT * 4, null, SU);
+  const bP = mk(16, new Uint32Array([OUT, IN, rows, 0]), GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  const mod = device.createShaderModule({ code: shader(wg, rows) });
+  const pipe = await device.createComputePipelineAsync({ layout: "auto", compute: { module: mod, entryPoint: "main" } });
+  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: bW } }, { binding: 1, resource: { buffer: bX } },
+    { binding: 2, resource: { buffer: bY } }, { binding: 3, resource: { buffer: bP } }] });
+  const groups = Math.ceil(OUT / (wg * rows));
+  const run = () => { const e = device.createCommandEncoder(); const p = e.beginComputePass();
+    p.setPipeline(pipe); p.setBindGroup(0, bg); p.dispatchWorkgroups(groups); p.end();
+    device.queue.submit([e.finish()]); };
+  run(); await device.queue.onSubmittedWorkDone();           // warmup
+  const t0 = performance.now();
+  for (let i = 0; i < iters; i++) run();
+  await device.queue.onSubmittedWorkDone();
+  const ms = (performance.now() - t0) / iters;
+  const gb = W.byteLength / 1e9;
+  // correctness: read back row 0, compare vs JS dot
+  let js = 0; for (let i = 0; i < IN; i++) js += W[i] * X[i];
+  const rb = mk(4, null, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
+  const e2 = device.createCommandEncoder(); e2.copyBufferToBuffer(bY, 0, rb, 0, 4);
+  device.queue.submit([e2.finish()]); await rb.mapAsync(GPUMapMode.READ);
+  const gpu0 = new Float32Array(rb.getMappedRange())[0]; rb.unmap();
+  return { OUT, IN, wg, rows, iters, ms_per_matvec: +ms.toFixed(3),
+           GB_per_s: +(gb / (ms / 1000)).toFixed(1), row0_err: Math.abs(gpu0 - js) };
+}
+async function main() {
+  const out = [];
+  if (!navigator.gpu) { document.getElementById("results").textContent = "no WebGPU"; return; }
+  const ad = await navigator.gpu.requestAdapter();
+  const info = ad.info || {};
+  out.push({ adapter: info.vendor + "/" + info.architecture + "/" + (info.device || ""), desc: info.description || "" });
+  const device = await ad.requestDevice();
+  const shapes = [[512, 1024], [1024, 1024], [1024, 2048], [4096, 2048], [8192, 2048]];
+  for (const [O, I] of shapes) {
+    let best = null;
+    for (const wg of [32, 64, 128, 256]) for (const rows of [1, 2, 4]) {
+      try { const r = await benchOne(device, O, I, wg, rows, 20);
+        if (!best || r.GB_per_s > best.GB_per_s) best = r;
+        out.push(r);
+      } catch (e) { out.push({ OUT: O, IN: I, wg, rows, error: String(e) }); }
+    }
+    out.push({ BEST_for_shape: `${O}x${I}`, GB_per_s: best.GB_per_s, ms: best.ms_per_matvec, wg: best.wg, rows: best.rows });
+  }
+  document.getElementById("results").textContent = JSON.stringify(out, null, 1);
+  document.title = "DONE " + out.filter(x => x.BEST_for_shape).map(x => x.GB_per_s).join(",");
+}
+main();
+</script>

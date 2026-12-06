@@ -1,0 +1,13 @@
+{
+  "device": "AMD Radeon 890M (WebGPU adapter vendor=amd arch=rdna-3, isFallback=false)",
+  "kernel": "hand-written WGSL matvec in webgpu-bench.html, y=W@x f32, verified row0 vs JS dot (err ~1e-6)",
+  "best_per_shape": [
+    {"shape": "512x1024", "GB_per_s": 10.2, "ms_per_matvec": 0.205, "wg": 128, "rows": 1},
+    {"shape": "1024x1024", "GB_per_s": 16.4, "ms_per_matvec": 0.255, "wg": 32, "rows": 2},
+    {"shape": "1024x2048", "GB_per_s": 28.4, "ms_per_matvec": 0.295, "wg": 32, "rows": 1},
+    {"shape": "4096x2048", "GB_per_s": 43.9, "ms_per_matvec": 0.765, "wg": 32, "rows": 2},
+    {"shape": "8192x2048", "GB_per_s": 50.5, "ms_per_matvec": 1.33, "wg": 128, "rows": 2}
+  ],
+  "anomaly": "8192x2048 rows=1 configs collapse to 1.4-1.9 GB/s (all workgroup sizes) while rows=2 gives 46-50 GB/s; treated as a kernel occupancy pathology, rows=2 selected.",
+  "reading": "iGPU wins only on large matvecs (launch overhead dominates small ones); dispatch large projections/LM-head rows to iGPU, keep small ops on CPU."
+}

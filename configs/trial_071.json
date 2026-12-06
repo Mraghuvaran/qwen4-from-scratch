@@ -1,0 +1,14 @@
+{
+ "dtype": "float32",
+ "layout": "orig",
+ "expert_mode": "loop_sep",
+ "fuse_inproj": false,
+ "rope": "onfly",
+ "attn_impl": "vec",
+ "kv_impl": "concat",
+ "norm_impl": "alloc",
+ "threads": 4,
+ "repeats": 1,
+ "warmup_tokens": 4,
+ "seq_len": 16
+}

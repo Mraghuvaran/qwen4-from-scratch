@@ -1,0 +1,15 @@
+{
+ "dtype": "float32",
+ "layout": "orig",
+ "expert_mode": "loop_sep",
+ "fuse_inproj": false,
+ "rope": "precomp",
+ "attn_impl": "vec",
+ "kv_impl": "prealloc",
+ "norm_impl": "inplace",
+ "threads": 1,
+ "repeats": 1,
+ "warmup_tokens": 4,
+ "seq_len": 512,
+ "_provenance": "100-trial winner (threads=1, attn=vec) + extension X-series: norm=inplace fixes f64 dtype-leak in alloc RMSNorm (X0 90.97 tok/s vs 7.84 alloc control, same hash); rope=precomp and kv=prealloc are seq16 ties chosen for long-context scaling. See PLAN.md/extension2-ledger.jsonl."
+}
